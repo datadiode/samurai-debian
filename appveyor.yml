@@ -1,0 +1,43 @@
+version: '1.0.{build}-{branch}'
+image: Ubuntu2204
+
+# Recipe from https://dev1galaxy.org/viewtopic.php?id=7203
+
+build_script:
+# Install build-essential, etc.
+- sudo apt-get install -y build-essential debhelper dh-make fakeroot git sed tree quilt
+# Download sourcedir:
+- mkdir BUILD_SAMU
+- cd BUILD_SAMU
+- $APPVEYOR_REPO_TAG && tag=$APPVEYOR_REPO_TAG_NAME || tag=1.3
+- git clone --depth 1 https://github.com/michaelforney/samurai.git --branch $tag
+# Install a template:
+- cd samurai
+- export DEBFULLNAME="John Frum"
+- dh_make --createorig -p samurai_$tag -c apache -e my@mail.org -s -y
+- dh_auto_build --list | grep Auto-selected
+# Create debian/samurai.install
+- echo -e 'LICENSE usr/share/licenses/samurai' >> debian/samurai.install
+- cat debian/samurai.install
+# Append 7 lines to debian/rules with echo command
+- echo -e "# For HTML docs are missing\nexport DH_ALWAYS_EXCLUDE=doc:doc-base\n# Patching Makefile with sed\noverride_dh_auto_build:\n\tsed -i -e 's/usr\/local/usr/g' Makefile\n\tdh_auto_build --\n" >> debian/rules
+- cat -A debian/rules |grep Patching -A5 -B2
+- tail -7 debian/rules
+- cat debian/control
+# Create Debian source package
+- dpkg-source -b .
+# Build Debian binary package (deb)
+- dpkg-buildpackage -us -uc -b
+- ls -1 ../*.deb
+# Install samurai
+- sudo dpkg -i ../samurai_$tag-1_amd64.deb
+- samu --version
+- appveyor PushArtifact ../samurai_$tag-1_amd64.deb
+
+deploy:
+  provider: GitHub
+  tag: $(APPVEYOR_REPO_TAG_NAME)
+  on:
+    APPVEYOR_REPO_TAG: true
+  auth_token:
+    secure: KoZ7nAgzOu1PExQ0Fdqaj22snLyhuY/YIa24yebq/0u2TXedv24XEHqcGPrjoDtn
